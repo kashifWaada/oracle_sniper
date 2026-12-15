@@ -38,6 +38,62 @@ _REDACT_PATTERNS = [
 ]
 
 
+def print_environment_report():
+    """Print all configuration variables safely for workflow verification."""
+
+    print("\n" + "=" * 65)
+    print("          OCI WORKFLOW CONFIGURATION CHECK")
+    print("=" * 65)
+
+    variables = {
+        "OCI_TENANCY_OCID": (TENANCY, True),
+        "OCI_USER_OCID": (OCI_CONFIG["user"], True),
+        "OCI_FINGERPRINT": (OCI_CONFIG["fingerprint"], True),
+        "OCI_PRIVATE_KEY": ("CONFIGURED" if OCI_CONFIG["key_content"] else "", True),
+        "OCI_KEY_PASSPHRASE": (OCI_CONFIG.get("pass_phrase", ""), True),
+        "OCI_REGION": (OCI_CONFIG["region"], False),
+        "OCI_COMPARTMENT_OCID": (COMPARTMENT, True),
+        "OCI_SUBNET_OCID": (SUBNET_OCID, True),
+        "OCI_IMAGE_OCID": (IMAGE_OCID, True),
+        "OCI_AVAILABILITY_DOMAIN": (AVAILABILITY_DOMAIN, True),
+        "SSH_PUBLIC_KEY": (SSH_PUBLIC_KEY, True),
+        "SHAPE": (SHAPE, False),
+        "SHAPE_CONFIGS": (SHAPE_CONFIGS, False),
+        "BOOT_VOLUME_GB": (BOOT_VOLUME_GB, False),
+        "DISPLAY_NAME": (DISPLAY_NAME, False),
+        "OS_NAME": (OS_NAME, False),
+        "OS_VERSION": (OS_VERSION, False),
+        "RETRY_INTERVAL_SECONDS": (RETRY_INTERVAL, False),
+        "RUN_MINUTES": (RUN_MINUTES, False),
+        "SMTP_HOST": (SMTP_HOST, False),
+        "SMTP_PORT": (SMTP_PORT, False),
+        "SMTP_USER": (SMTP_USER, True),
+        "SMTP_PASS": (SMTP_PASS, True),
+        "EMAIL_TO": (EMAIL_TO, True),
+    }
+
+    for name, (value, sensitive) in variables.items():
+        configured = bool(value)
+
+        if not configured:
+            display = "MISSING / EMPTY"
+            status = "NOT SET"
+        elif sensitive:
+            display = "******** (hidden)"
+            status = "SET"
+        else:
+            display = str(value)
+            status = "SET"
+
+        print(f"{name:28} | {status:10} | {display}")
+
+    print("=" * 65)
+    print(f"Total variables checked: {len(variables)}")
+    print("Configuration report completed.")
+    print("=" * 65 + "\n")
+
+
+
 def redact(text):
     text = str(text)
     for pattern, repl in _REDACT_PATTERNS:
@@ -374,6 +430,7 @@ def run():
 
 def main():
     # Never let a raw traceback reach the log: OCI errors embed OCIDs and URLs.
+     print_environment_report()
     try:
         run()
     except oci.exceptions.ServiceError as err:
