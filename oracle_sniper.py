@@ -82,7 +82,7 @@ def print_environment_report():
             display = "******** (hidden)"
             status = "SET"
         else:
-            display = str(value)
+            display = redact(value)  # belt and braces for the public log
             status = "SET"
 
         print(f"{name:28} | {status:10} | {display}")
@@ -90,8 +90,7 @@ def print_environment_report():
     print("=" * 65)
     print(f"Total variables checked: {len(variables)}")
     print("Configuration report completed.")
-    print("=" * 65 + "\n")
-
+    print("=" * 65 + "\n", flush=True)
 
 
 def redact(text):
@@ -430,8 +429,8 @@ def run():
 
 def main():
     # Never let a raw traceback reach the log: OCI errors embed OCIDs and URLs.
-     print_environment_report()
     try:
+        print_environment_report()
         run()
     except oci.exceptions.ServiceError as err:
         hint = ""
