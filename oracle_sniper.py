@@ -5,11 +5,12 @@ Keeps trying to launch a VM.Standard.A1.Flex instance until Oracle has capacity,
 then emails you the details. Designed to run from GitHub Actions on a cron, but
 works the same on any Linux box.
 
-SAFE FOR PUBLIC REPOS: GitHub Actions logs of a public repo are public, so this
-script never prints OCIDs, IPs, emails or names of your resources. Everything
-it logs goes through redact(), and the sensitive details are sent only by email.
+WARNING: this file contains your OCI API private key. Keep the repo PRIVATE.
+The script never prints OCIDs, IPs, emails or names of your resources to the
+log (everything goes through redact()), but the source code itself is secret.
 
-All configuration comes from environment variables (see README.md).
+All settings are hardcoded below. The only value read from the environment is
+SSH_PUBLIC_KEY (set it as a GitHub Actions secret).
 """
 
 import os
@@ -149,47 +150,86 @@ def parse_shapes(raw):
     return shapes
 
 
-TENANCY = env("OCI_TENANCY_OCID", required=True)
-OCI_CONFIG = {
-    "user": env("OCI_USER_OCID", required=True),
-    "tenancy": TENANCY,
-    "fingerprint": env("OCI_FINGERPRINT", required=True),
-    "key_content": env("OCI_PRIVATE_KEY", required=True),
-    "region": env("OCI_REGION", "ap-mumbai-1"),
-}
-if env("OCI_KEY_PASSPHRASE"):
-    OCI_CONFIG["pass_phrase"] = env("OCI_KEY_PASSPHRASE")
+# --- Hardcoded OCI credentials (keep this repo PRIVATE) ---------------------- #
+HARDCODED_USER = "ocid1.user.oc1..aaaaaaaaia7xhpofeisyq7tffhebgkb22jgfubnc5eck5pjghtty3fjqzveq"
+HARDCODED_FINGERPRINT = "60:d5:65:d9:80:57:b4:7f:dd:64:98:a5:34:79:34:ce"
+HARDCODED_TENANCY = "ocid1.tenancy.oc1..aaaaaaaarc33wqdfh6ln45ycosmwomkq6frglqoxoyiz66m2kfvgj7lgjx4a"
+HARDCODED_REGION = "ap-singapore-1"
+HARDCODED_PRIVATE_KEY = """-----BEGIN PRIVATE KEY-----
+MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7RfcSX/2xtIu1
+AyJW5wG5rkaKo4UBeN126073VxvDF9wNpAl2v5ACOY5NZ3TV7fPkLgLu6dqEt109
+fW1uHfIUn65hPPmMx90XFoEhfV6LdjDePJg6njg8Y2h3t/diaYR0UH/S1IkXnXlG
+h/Gs0BvIe36nFcAriDckuUQBoOgNK02IOXyhs25scQQjEXpexulQdRFeHXIH7sWL
+7904l4EPCNHgVvR9WKhdwp8s2Y9k5bf0ASo2vWcMlZKUeBu2PDN+JYa+2UON8GTZ
+8i7h08uJKf/yZJby/dnMjSBCwJ61hQPZiaejRcD89CcH6aMzVSdIZdKdGucZEr+t
+XTW5q5CvAgMBAAECggEAC91K4eci83c0wqsIKelIurLH1VC2xHkbzsTpo9Ho+Fsy
+ncqert9ECGANG+pKBKOmp/YiSXCXX4Eebx7bJ/bNt3DGY3KxfLHM2AGc/LosmzlJ
+r0q3ej874NeLbspA6gM1WQkgkALXDJ/1ZvqF3STyHal1RLCkFB31IGZ8YH4JNYxF
+AiCjGffn/8BEVsR8JWFBXWgEbFI7q5mtOi5qAByT+iL3wzVJn8zZju8VTME5QKAy
+JJxrlmSHkaTC883FSsKFfmtXZm/gyK3GFwyfZqZ9BTfkHLuLmhOGMq/mfxfj80jT
+m8btFmYphCEFLJ21vaVpfqQznh1LupfOLvTbTXoEAQKBgQDjC7/HAyt2NME1luHF
+BujN7E3pyJraqHQnr9FwcspNs/Vy2SRjSkYHqQJimyT3HafpT5O0NvU3UE06DT7K
+bU1wbVXyjJMJeZr5gjvZ1Drz53FKTJEA13Y4xTlVoilhqCaLzJiz6z2F7SWKzBiN
+OQmk6kSGu2OdMRyOoaHutHI07wKBgQDTJ8fQlnQeOCnh2BjWxQmXR/O+QMC9+wSt
+Z/qnEVt/48XQGKS0ZncrE+jqc7U2AZpeYHJhmin6FUuD5mC14F+zt3rfjhCCjcN9
+yfr9i4HtG0DEKQ3FHRA+fNbsuVphW4CSZw0DqwHS1+motfdqHhu3Y7Kq7/bOGwrc
+SDbyCVXgQQKBgAjARS4Igz5VHjVQkXckowh82SvvnXhcEc4NysbIxd9k1ksM74gc
+LsLQ0tS2IiCcNgKaHJlPnPf60l8wb4Eh4WA59pwYqvosg7qmOGRW98a63vT8KoKb
+y2S4xVL1ox6uen3c7u3QXViyIUZOQ4v97M88cFO5GUfPwsgEltc6gURlAoGAMSWz
+NnOud1IvPWfk8ChQgSu4KfI8anvArPPkvXomx++mHTd/LpYi6p3puphP91AMNCdS
+uDD/0DugpgS7QdoFrHjqWppgcWK5u8+FYfpUtXGAc6fykoyfOUwpYlQKG1sG5Ayk
+VNQ6ym6C7kfcXJDBdr/32B2eXn6g2oDceR1/JYECgYEAiMSk5gnh++usZIreovZX
+dL8zZVtKyEVsnXjgqoNSeyhka4igprrH1NHrtVm0xabtiB7KCPZddm6X9Hzk+LA1
+oPYwG2paaMH58Y9ytUKDfQorictjjIKP29yXf58uVItkrw/bph19mRECtFTLTAQh
+WBJfPiYDRsMlegClr1GWEqU=
+-----END PRIVATE KEY-----
+"""
 
-COMPARTMENT = env("OCI_COMPARTMENT_OCID", TENANCY)
+TENANCY = HARDCODED_TENANCY
+OCI_CONFIG = {
+    "user": HARDCODED_USER,
+    "tenancy": TENANCY,
+    "fingerprint": HARDCODED_FINGERPRINT,
+    "key_content": HARDCODED_PRIVATE_KEY,
+    "region": HARDCODED_REGION,
+}
+# Uncomment only if your private key has a passphrase:
+# OCI_CONFIG["pass_phrase"] = "your-passphrase"
+
+COMPARTMENT = TENANCY
+
+# The ONLY value read from the environment (GitHub secret SSH_PUBLIC_KEY).
 SSH_PUBLIC_KEY = env("SSH_PUBLIC_KEY", required=True)
 if "PRIVATE KEY" in SSH_PUBLIC_KEY or not SSH_PUBLIC_KEY.startswith(("ssh-", "ecdsa-")):
     fail("SSH_PUBLIC_KEY must be the contents of your .pub file (starts with 'ssh-rsa'). "
          "It looks like a private key was pasted - never use the private key here.")
 
-SUBNET_OCID = env("OCI_SUBNET_OCID")                  # auto-detected if empty
-IMAGE_OCID = env("OCI_IMAGE_OCID")                    # auto-detected if empty
-AVAILABILITY_DOMAIN = env("OCI_AVAILABILITY_DOMAIN")  # auto-detected if empty
+# --- Hardcoded settings ------------------------------------------------------ #
+SUBNET_OCID = None          # None = auto-detect a public subnet with internet gateway
+IMAGE_OCID = None           # None = auto-detect latest image for OS_NAME / OS_VERSION
+AVAILABILITY_DOMAIN = None  # None = use the first availability domain
 
-SHAPE = env("SHAPE", "VM.Standard.A1.Flex")
+SHAPE = "VM.Standard.A1.Flex"
 # Tried in order on every attempt: biggest free size first, then smaller ones.
-SHAPE_CONFIGS = parse_shapes(env("SHAPE_CONFIGS", "2:12,1:6"))
+SHAPE_CONFIGS = parse_shapes("2:12,1:6")
 # Fixed shapes (e.g. VM.Standard.E2.1.Micro) take no size; try them once per attempt.
 IS_FLEX = SHAPE.endswith(".Flex")
 if not IS_FLEX:
     SHAPE_CONFIGS = [(0, 0)]
-BOOT_VOLUME_GB = int(env("BOOT_VOLUME_GB", "100"))
-DISPLAY_NAME = env("DISPLAY_NAME", "free-arm-server")
-OS_NAME = env("OS_NAME", "Canonical Ubuntu")
-OS_VERSION = env("OS_VERSION", "24.04")
+BOOT_VOLUME_GB = 100
+DISPLAY_NAME = "free-arm-server"
+OS_NAME = "Canonical Ubuntu"
+OS_VERSION = "24.04"
 
-RETRY_INTERVAL = int(env("RETRY_INTERVAL_SECONDS", "60"))
-RUN_MINUTES = float(env("RUN_MINUTES", "25"))  # how long one run keeps trying
+RETRY_INTERVAL = 60   # seconds between attempts
+RUN_MINUTES = 25.0    # how long one run keeps trying
 
-SMTP_HOST = env("SMTP_HOST", "smtp.gmail.com")
-SMTP_PORT = int(env("SMTP_PORT", "465"))
-SMTP_USER = env("SMTP_USER")
-SMTP_PASS = env("SMTP_PASS")
-EMAIL_TO = env("EMAIL_TO", SMTP_USER)
+# Email notifications - leave SMTP_USER / SMTP_PASS empty to skip email.
+SMTP_HOST = "smtp.gmail.com"
+SMTP_PORT = 465
+SMTP_USER = ""        # e.g. "you@gmail.com"
+SMTP_PASS = ""        # Gmail App Password (not your normal password)
+EMAIL_TO = SMTP_USER
 
 NO_RETRY = oci.retry.NoneRetryStrategy()
 
