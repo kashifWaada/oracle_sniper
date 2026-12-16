@@ -9,8 +9,9 @@ WARNING: this file contains your OCI API private key. Keep the repo PRIVATE.
 The script never prints OCIDs, IPs, emails or names of your resources to the
 log (everything goes through redact()), but the source code itself is secret.
 
-All settings are hardcoded below. The only value read from the environment is
-SSH_PUBLIC_KEY (set it as a GitHub Actions secret).
+ALL settings are hardcoded below. No configuration is read from environment
+variables. (The script only checks GitHub's own runtime variables
+GITHUB_ACTIONS / GITHUB_OUTPUT so the workflow can mask values and stop itself.)
 """
 
 import os
@@ -37,61 +38,6 @@ _REDACT_PATTERNS = [
     (re.compile(r"-----BEGIN[\s\S]*?-----END[^-]*-----"), "[private key]"),
     (re.compile(r"https?://\S+"), "[url]"),  # SDK errors embed OCIDs in URLs
 ]
-
-
-def print_environment_report():
-    """Print all configuration variables safely for workflow verification."""
-
-    print("\n" + "=" * 65)
-    print("          OCI WORKFLOW CONFIGURATION CHECK")
-    print("=" * 65)
-
-    variables = {
-        "OCI_TENANCY_OCID": (TENANCY, True),
-        "OCI_USER_OCID": (OCI_CONFIG["user"], True),
-        "OCI_FINGERPRINT": (OCI_CONFIG["fingerprint"], True),
-        "OCI_PRIVATE_KEY": ("CONFIGURED" if OCI_CONFIG["key_content"] else "", True),
-        "OCI_KEY_PASSPHRASE": (OCI_CONFIG.get("pass_phrase", ""), True),
-        "OCI_REGION": (OCI_CONFIG["region"], False),
-        "OCI_COMPARTMENT_OCID": (COMPARTMENT, True),
-        "OCI_SUBNET_OCID": (SUBNET_OCID, True),
-        "OCI_IMAGE_OCID": (IMAGE_OCID, True),
-        "OCI_AVAILABILITY_DOMAIN": (AVAILABILITY_DOMAIN, True),
-        "SSH_PUBLIC_KEY": (SSH_PUBLIC_KEY, True),
-        "SHAPE": (SHAPE, False),
-        "SHAPE_CONFIGS": (SHAPE_CONFIGS, False),
-        "BOOT_VOLUME_GB": (BOOT_VOLUME_GB, False),
-        "DISPLAY_NAME": (DISPLAY_NAME, False),
-        "OS_NAME": (OS_NAME, False),
-        "OS_VERSION": (OS_VERSION, False),
-        "RETRY_INTERVAL_SECONDS": (RETRY_INTERVAL, False),
-        "RUN_MINUTES": (RUN_MINUTES, False),
-        "SMTP_HOST": (SMTP_HOST, False),
-        "SMTP_PORT": (SMTP_PORT, False),
-        "SMTP_USER": (SMTP_USER, True),
-        "SMTP_PASS": (SMTP_PASS, True),
-        "EMAIL_TO": (EMAIL_TO, True),
-    }
-
-    for name, (value, sensitive) in variables.items():
-        configured = bool(value)
-
-        if not configured:
-            display = "MISSING / EMPTY"
-            status = "NOT SET"
-        elif sensitive:
-            display = "******** (hidden)"
-            status = "SET"
-        else:
-            display = redact(value)  # belt and braces for the public log
-            status = "SET"
-
-        print(f"{name:28} | {status:10} | {display}")
-
-    print("=" * 65)
-    print(f"Total variables checked: {len(variables)}")
-    print("Configuration report completed.")
-    print("=" * 65 + "\n", flush=True)
 
 
 def redact(text):
@@ -121,20 +67,6 @@ def describe_error(err):
     return redact(f"HTTP {err.status} {err.code}: {err.message}")
 
 
-# --------------------------------------------------------------------------- #
-# Config
-# --------------------------------------------------------------------------- #
-
-
-def env(name, default=None, required=False):
-    value = os.environ.get(name, "").strip()
-    if not value:
-        if required:
-            fail(f"Missing required setting: {name}")
-        return default
-    return value
-
-
 def parse_shapes(raw):
     """'2:12,1:6' -> [(2.0, 12.0), (1.0, 6.0)]"""
     shapes = []
@@ -150,7 +82,11 @@ def parse_shapes(raw):
     return shapes
 
 
-# --- Hardcoded OCI credentials (keep this repo PRIVATE) ---------------------- #
+# --------------------------------------------------------------------------- #
+# Config - EVERYTHING HARDCODED (keep this repo PRIVATE)
+# --------------------------------------------------------------------------- #
+
+# --- OCI credentials --------------------------------------------------------- #
 HARDCODED_USER = "ocid1.user.oc1..aaaaaaaaia7xhpofeisyq7tffhebgkb22jgfubnc5eck5pjghtty3fjqzveq"
 HARDCODED_FINGERPRINT = "60:d5:65:d9:80:57:b4:7f:dd:64:98:a5:34:79:34:ce"
 HARDCODED_TENANCY = "ocid1.tenancy.oc1..aaaaaaaarc33wqdfh6ln45ycosmwomkq6frglqoxoyiz66m2kfvgj7lgjx4a"
@@ -198,13 +134,16 @@ OCI_CONFIG = {
 
 COMPARTMENT = TENANCY
 
-# The ONLY value read from the environment (GitHub secret SSH_PUBLIC_KEY).
-SSH_PUBLIC_KEY = env("SSH_PUBLIC_KEY", required=True)
+# --- SSH public key (the .pub file contents) --------------------------------- #
+SSH_PUBLIC_KEY = (
+    "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAACAQDGuAyjXdSVFBLB8EjJpoZkIV5g1TbQDie1dmOn42dGN5tOAV5ouqSbGKLlsD8fkZUF/PiDCHwAoamSZVvcFJHzsyqEUvOR+phjhMMnVxxMVTjo2AkfM5MuEz0NMwoLb/zzP0vs8qKLZ0JnA5nAXFJ0IICKD2+ybtAA0IFq0Yqng4+881eIfWftcdeap8P9m81sQNXJDpAmOJ9wVB/4hel20MzUZwxYwnzXiEq3i8KxiPWTkSlsSu8NtI/4Er80MkI2s6XWxwa2wb2Oldv0B24VjiG/b6oeyw10HupNsYWfc1TGa1c0/Hhc8TwbfnSHi//VXvPHwZ7NSy6+X8QMskRnvMkH32cws2dc9k3oaBizPuWvWORjTfhY2Pf6QEiXnMRcu7WOYHJPbp70XEzsFzs4vGwL+fhc21/1R5Duf4XcRQxdcuQw+oWzXD8q8sxtVf0Fk0uetpUw1hbNr9yA6B9MgxVUhmYQuRw4jlyKCoDcVPEY/e8J8zuaRfo/h/0ZDOJ88b3hKlgw+952V3O2oMsH5qfwDDuCMtG4qn/jRkI1fsUAsqxJx5V+mnfmRzX+Py0GYF1wy2C601cdF0TB2GpDC/92oFxSuq5v9ICnG/EtikW069JnrDDViYxpbjcZfy0N7OO8CKYagwl4oSnZ1x1gH8CaGIdTCVscMQb8fLv6LQ== kashi@Kashif"
+).strip()
+
 if "PRIVATE KEY" in SSH_PUBLIC_KEY or not SSH_PUBLIC_KEY.startswith(("ssh-", "ecdsa-")):
     fail("SSH_PUBLIC_KEY must be the contents of your .pub file (starts with 'ssh-rsa'). "
          "It looks like a private key was pasted - never use the private key here.")
 
-# --- Hardcoded settings ------------------------------------------------------ #
+# --- Instance settings ------------------------------------------------------- #
 SUBNET_OCID = None          # None = auto-detect a public subnet with internet gateway
 IMAGE_OCID = None           # None = auto-detect latest image for OS_NAME / OS_VERSION
 AVAILABILITY_DOMAIN = None  # None = use the first availability domain
@@ -224,7 +163,7 @@ OS_VERSION = "24.04"
 RETRY_INTERVAL = 60   # seconds between attempts
 RUN_MINUTES = 25.0    # how long one run keeps trying
 
-# Email notifications - leave SMTP_USER / SMTP_PASS empty to skip email.
+# --- Email notifications (leave SMTP_USER / SMTP_PASS empty to skip email) --- #
 SMTP_HOST = "smtp.gmail.com"
 SMTP_PORT = 465
 SMTP_USER = ""        # e.g. "you@gmail.com"
@@ -233,13 +172,71 @@ EMAIL_TO = SMTP_USER
 
 NO_RETRY = oci.retry.NoneRetryStrategy()
 
+
+# --------------------------------------------------------------------------- #
+# Configuration report
+# --------------------------------------------------------------------------- #
+
+
+def print_environment_report():
+    """Print all configuration values safely for workflow verification."""
+
+    print("\n" + "=" * 65)
+    print("          OCI WORKFLOW CONFIGURATION CHECK")
+    print("=" * 65)
+
+    variables = {
+        "OCI_TENANCY_OCID": (TENANCY, True),
+        "OCI_USER_OCID": (OCI_CONFIG["user"], True),
+        "OCI_FINGERPRINT": (OCI_CONFIG["fingerprint"], True),
+        "OCI_PRIVATE_KEY": ("CONFIGURED" if OCI_CONFIG["key_content"] else "", True),
+        "OCI_KEY_PASSPHRASE": (OCI_CONFIG.get("pass_phrase", ""), True),
+        "OCI_REGION": (OCI_CONFIG["region"], False),
+        "OCI_COMPARTMENT_OCID": (COMPARTMENT, True),
+        "OCI_SUBNET_OCID": (SUBNET_OCID, True),
+        "OCI_IMAGE_OCID": (IMAGE_OCID, True),
+        "OCI_AVAILABILITY_DOMAIN": (AVAILABILITY_DOMAIN, True),
+        "SSH_PUBLIC_KEY": (SSH_PUBLIC_KEY, True),
+        "SHAPE": (SHAPE, False),
+        "SHAPE_CONFIGS": (SHAPE_CONFIGS, False),
+        "BOOT_VOLUME_GB": (BOOT_VOLUME_GB, False),
+        "DISPLAY_NAME": (DISPLAY_NAME, False),
+        "OS_NAME": (OS_NAME, False),
+        "OS_VERSION": (OS_VERSION, False),
+        "RETRY_INTERVAL_SECONDS": (RETRY_INTERVAL, False),
+        "RUN_MINUTES": (RUN_MINUTES, False),
+        "SMTP_HOST": (SMTP_HOST, False),
+        "SMTP_PORT": (SMTP_PORT, False),
+        "SMTP_USER": (SMTP_USER, True),
+        "SMTP_PASS": (SMTP_PASS, True),
+        "EMAIL_TO": (EMAIL_TO, True),
+    }
+
+    for name, (value, sensitive) in variables.items():
+        if not value:
+            display = "AUTO / EMPTY"
+            status = "NOT SET"
+        elif sensitive:
+            display = "******** (hidden)"
+            status = "SET"
+        else:
+            display = redact(value)  # belt and braces for the public log
+            status = "SET"
+        print(f"{name:28} | {status:10} | {display}")
+
+    print("=" * 65)
+    print(f"Total values checked: {len(variables)}")
+    print("Configuration report completed.")
+    print("=" * 65 + "\n", flush=True)
+
+
 # --------------------------------------------------------------------------- #
 # Helpers
 # --------------------------------------------------------------------------- #
 
 
 def set_github_output(key, value):
-    path = os.environ.get("GITHUB_OUTPUT")
+    path = os.environ.get("GITHUB_OUTPUT")  # set by GitHub Actions itself
     if path:
         with open(path, "a", encoding="utf-8") as fh:
             fh.write(f"{key}={value}\n")
@@ -293,6 +290,15 @@ def pick_availability_domain(identity):
     return ads[0].name
 
 
+def has_internet_route(network, route_table_id):
+    try:
+        rules = network.get_route_table(route_table_id).data.route_rules or []
+    except oci.exceptions.ServiceError:
+        return False
+    return any(r.network_entity_id and r.network_entity_id.startswith("ocid1.internetgateway")
+               and r.destination == "0.0.0.0/0" for r in rules)
+
+
 def pick_subnet(network):
     if SUBNET_OCID:
         return SUBNET_OCID
@@ -310,15 +316,6 @@ def pick_subnet(network):
     return usable[0].id
 
 
-def has_internet_route(network, route_table_id):
-    try:
-        rules = network.get_route_table(route_table_id).data.route_rules or []
-    except oci.exceptions.ServiceError:
-        return False
-    return any(r.network_entity_id and r.network_entity_id.startswith("ocid1.internetgateway")
-               and r.destination == "0.0.0.0/0" for r in rules)
-
-
 def pick_image(compute):
     if IMAGE_OCID:
         return IMAGE_OCID
@@ -334,7 +331,7 @@ def pick_image(compute):
                  and "gpu" not in i.display_name.lower()]
     chosen = (preferred or images or [None])[0]
     if chosen is None:
-        fail(f"No image found for {OS_NAME} {OS_VERSION} on {SHAPE}. Set OCI_IMAGE_OCID.")
+        fail(f"No image found for {OS_NAME} {OS_VERSION} on {SHAPE}. Set IMAGE_OCID.")
     log(f"Using image: {chosen.display_name}")  # public Oracle image name, not secret
     return chosen.id
 
@@ -475,11 +472,11 @@ def main():
     except oci.exceptions.ServiceError as err:
         hint = ""
         if err.status in (401, 404):
-            hint = " (check OCI_USER_OCID / OCI_TENANCY_OCID / OCI_FINGERPRINT / OCI_PRIVATE_KEY and policies)"
+            hint = " (check HARDCODED_USER / HARDCODED_TENANCY / HARDCODED_FINGERPRINT / HARDCODED_PRIVATE_KEY and policies)"
         fail(describe_error(err) + hint)
     except oci.exceptions.InvalidConfig as err:
         fields = err.args[0] if err.args and isinstance(err.args[0], dict) else {}
-        fail(f"Invalid OCI config, check these secrets: {', '.join(fields) or 'unknown'}")
+        fail(f"Invalid OCI config, check these values: {', '.join(fields) or 'unknown'}")
     except Exception as err:
         fail(f"{type(err).__name__}: {err}")
 
